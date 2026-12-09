@@ -223,6 +223,14 @@ without its own text uses the main text.
 If `Error` appears in the type's inheritance clause, `@Describable` also synthesizes
 `LocalizedError`, so `localizedDescription` returns the error text:
 
+> [!IMPORTANT]
+> This changes what `error.localizedDescription` returns. Without `@Describable` it
+> is Foundation's generic text ("The operation couldn't be completed. (Module.Problem
+> error 0.)"); with it, it is the `.error` text, or the main text for cases that have
+> none (by default the case name). Alerts and logs that show `localizedDescription`
+> change accordingly. To keep Foundation's text, list the targets you want:
+> `@Describable(generating: [.description])` generates no `LocalizedError`.
+
 ```swift
 @Describable
 @Description("HTTPError(code: {code}, endpoint: {endpoint})")
@@ -254,6 +262,41 @@ APIError.unavailable.errorDescription  // "unavailable"
 
 Using `.error` on a type that doesn't conform to `Error` is a compile error, with a
 fix-it that adds the conformance.
+
+### Localized error messages
+
+Localized text comes from a function call, so it needs a raw template. Two things
+keep that short: a helper on the type that adds the key prefix and the bundle, and an
+`.error` template on the enum itself, which covers every case without its own. Because
+`description` defaults to the case name, the case name can serve as the key:
+
+```swift
+@Describable
+@Description(.error, raw: #"{L(description)}"#)
+enum SceneProblem: Error {
+    case emptyManifest                     // key "scenes.problem.emptyManifest"
+
+    @Description(.error, raw: #"{L("missingAsset", _0)}"#)
+    case missingAsset(String)
+
+    @Description(.error, raw: #"{L("unsupportedVersion", version)}"#)
+    case unsupportedVersion(version: Int)
+
+    private func L(_ key: String, _ arguments: any CVarArg...) -> String {
+        let format = Bundle.module.localizedString(forKey: "scenes.problem.\(key)", value: nil, table: nil)
+        return String(format: format, arguments: arguments)
+    }
+}
+
+SceneProblem.emptyManifest.description           // "emptyManifest", for logs
+SceneProblem.missingAsset("hero.png").localizedDescription
+                                                 // "The asset hero.png is missing."
+```
+
+Only cases with associated values need their own attribute, to pass the arguments.
+Keys built at runtime aren't extracted into a String Catalog automatically, so add
+them to the catalog yourself. If you'd rather have literal keys that Xcode extracts,
+write `String(localized: "…", bundle: .module)` in each case's raw template instead.
 
 ### Debug descriptions
 

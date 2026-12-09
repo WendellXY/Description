@@ -135,3 +135,53 @@ struct ReadmeTargetExamplesTests {
         #expect(ReadmeScreen.home.analyticsName == "home")
     }
 }
+
+// Localization and LocalizedError opt-out examples.
+
+private let readmeStrings: [String: String] = [
+    "scenes.problem.emptyManifest": "The scene manifest is empty.",
+    "scenes.problem.missingAsset": "The asset %@ is missing.",
+    "scenes.problem.unsupportedVersion": "Version %d is not supported.",
+]
+
+/// Stands in for `String(localized:bundle:)` so the test needs no bundle.
+private func readmeLocalized(_ key: String, _ arguments: [any CVarArg]) -> String {
+    String(format: readmeStrings[key] ?? key, arguments: arguments)
+}
+
+@Describable
+@Description(.error, raw: #"{L(description)}"#)
+enum ReadmeSceneProblem: Error {
+    case emptyManifest
+
+    @Description(.error, raw: #"{L("missingAsset", _0)}"#)
+    case missingAsset(String)
+
+    @Description(.error, raw: #"{L("unsupportedVersion", version)}"#)
+    case unsupportedVersion(version: Int)
+
+    private func L(_ key: String, _ arguments: any CVarArg...) -> String {
+        readmeLocalized("scenes.problem.\(key)", arguments)
+    }
+}
+
+@Describable(generating: [.description])
+enum ReadmePlainError: Error {
+    case failed
+}
+
+@Suite("README localization examples")
+struct ReadmeLocalizationTests {
+    @Test func localizedErrors() {
+        #expect(ReadmeSceneProblem.emptyManifest.description == "emptyManifest")
+        #expect(ReadmeSceneProblem.emptyManifest.localizedDescription == "The scene manifest is empty.")
+        #expect(ReadmeSceneProblem.missingAsset("hero.png").errorDescription == "The asset hero.png is missing.")
+        #expect(ReadmeSceneProblem.unsupportedVersion(version: 3).errorDescription == "Version 3 is not supported.")
+        #expect(ReadmeSceneProblem.unsupportedVersion(version: 3).description == "unsupportedVersion")
+    }
+
+    @Test func optingOutOfLocalizedError() {
+        #expect(ReadmePlainError.failed.description == "failed")
+        #expect(!((ReadmePlainError.failed as Any) is any LocalizedError))
+    }
+}
